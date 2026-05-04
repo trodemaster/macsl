@@ -15,7 +15,7 @@ build: ## Build and start the Lima VM using lima.yaml
 		exit 1; \
 	fi
 	@echo "Fetching latest Ubuntu image hash..."
-	@CURRENT_HASH=$$(wget -qO- https://cloud-images.ubuntu.com/noble/current/SHA256SUMS | grep arm64.img | awk '{print $$1}'); \
+	@CURRENT_HASH=$$(wget -qO- https://cloud-images.ubuntu.com/resolute/current/SHA256SUMS | grep arm64.img | awk '{print $$1}'); \
 	sed -i '' "s/digest: .*/digest: \"sha256:$${CURRENT_HASH}\"/" lima.yaml
 	@if [ -f ~/.lima/default/lima.yaml ]; then \
 		echo "Resetting existing VM..."; \
