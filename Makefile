@@ -25,8 +25,8 @@ build: ## Build and start the Lima VM using lima.yaml
 		echo "Creating new VM..."; \
 		limactl create --name=default lima.yaml --tty=false; \
 	fi
-	@echo "Starting VM..."
-	limactl start default
+	@echo "Starting VM (timeout 20m for first-boot provisioning)..."
+	limactl start --timeout 20m default
 	limactl start-at-login default
 	@echo "Lima VM is ready!"
 	@echo "Use 'make shell' or 'lima' to access the VM shell"
@@ -43,8 +43,8 @@ rebuild: ## Factory reset and rebuild the Lima VM
 	limactl factory-reset default
 	@echo "Copying latest configuration..."
 	@cp lima.yaml ~/.lima/default/lima.yaml
-	@echo "Starting VM..."
-	limactl start default
+	@echo "Starting VM (timeout 20m for first-boot provisioning)..."
+	limactl start --timeout 20m default
 	@echo "Lima VM rebuilt successfully!"
 	@echo "Use 'make shell' or 'lima' to access the VM shell"
 
