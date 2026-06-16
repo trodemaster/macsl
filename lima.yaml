@@ -97,7 +97,7 @@ provision:
     export DEBIAN_FRONTEND=noninteractive
     curl -fsSL https://get.docker.com | sh
     echo "Docker installed successfully"
-    usermod -aG docker "$(id -un 1000)"
+    usermod -aG docker "blake"
     systemctl enable docker
     systemctl start docker
     echo "Docker service started"
