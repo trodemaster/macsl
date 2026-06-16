@@ -56,6 +56,37 @@ provision:
 - mode: system
   script: |
     #!/bin/bash
+    # Lima host agent handles time sync natively — chrony just floods Lima's UDP proxy with
+    # unreachable NTP requests that never get responses
+    systemctl stop chrony 2>/dev/null || true
+    systemctl disable chrony 2>/dev/null || true
+    apt-get remove -y chrony 2>/dev/null || true
+
+- mode: system
+  script: |
+    #!/bin/bash
+    # Drop search domains inherited from the host via DHCP — the VM only needs FQDNs
+    # and host search domains can cause lookup latency for unqualified names.
+    # Uses a high-priority netplan override so cloud-init doesn't clobber it.
+    cat > /etc/netplan/99-no-search-domains.yaml <<'EOF'
+    network:
+      version: 2
+      ethernets:
+        eth0:
+          dhcp4-overrides:
+            use-domains: false
+        lima0:
+          dhcp4-overrides:
+            use-domains: false
+    EOF
+    chmod 600 /etc/netplan/99-no-search-domains.yaml
+    netplan apply
+    # Remove any resolved.conf.d override — netplan handles it
+    rm -f /etc/systemd/resolved.conf.d/no-search-domains.conf
+
+- mode: system
+  script: |
+    #!/bin/bash
     set -e
     echo "Installing Docker..."
     if command -v docker >/dev/null 2>&1; then
@@ -66,23 +97,14 @@ provision:
     export DEBIAN_FRONTEND=noninteractive
     curl -fsSL https://get.docker.com | sh
     echo "Docker installed successfully"
-    usermod -aG docker blake
+    usermod -aG docker "$(id -un 1000)"
     systemctl enable docker
     systemctl start docker
     echo "Docker service started"
 
-    # Ensure Docker socket has proper permissions for Lima forwarding
-    sleep 2
-    if [ -S /var/run/docker.sock ]; then
-        chmod 666 /var/run/docker.sock
-        echo "Docker socket permissions set for forwarding"
-    else
-        echo "Warning: Docker socket not found at /var/run/docker.sock"
-    fi
-
 - mode: user
   script: |
-    #!/usr/bin/bash
+    #!/bin/bash
     sh -c "$(curl -fsLS get.chezmoi.io)" -- init --apply trodemaster
 
 hostResolver:
@@ -91,7 +113,7 @@ hostResolver:
 
 portForwards:
 - guestPortRange: [ 1000, 65535 ]
-  hostIP: 0.0.0.0
+  hostIP: "127.0.0.1"
 - guestSocket: "/var/run/docker.sock"
   hostSocket: "{{.Dir}}/sock/docker.sock"
 
