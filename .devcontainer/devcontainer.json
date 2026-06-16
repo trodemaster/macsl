@@ -1,7 +1,0 @@
-{
-    "name": "Blake Dev Container",
-    "image": "ubuntu:dev-linux",
-    "settings": { 
-        "terminal.integrated.shell.linux": "/bin/bash"
-    }
-}
