@@ -107,6 +107,18 @@ provision:
     #!/bin/bash
     sh -c "$(curl -fsLS get.chezmoi.io)" -- init --apply trodemaster
 
+- mode: system
+  script: |
+    #!/bin/bash
+    # chezmoi skips powerline-go install if /usr/local/bin/powerline-go already exists,
+    # even when it's a 0-byte placeholder from a failed download. Fix it explicitly.
+    if [ ! -s /usr/local/bin/powerline-go ]; then
+      ARCH=$(dpkg --print-architecture)
+      POWERLINE_GO_URL=$(wget -q -O - 'https://api.github.com/repos/justjanne/powerline-go/releases/latest' | jq -r ".assets[] | select(.name==\"powerline-go-linux-$ARCH\").browser_download_url")
+      wget -q -O /usr/local/bin/powerline-go "$POWERLINE_GO_URL"
+      chmod +x /usr/local/bin/powerline-go
+    fi
+
 hostResolver:
   hosts:
     host.docker.internal: host.lima.internal
