@@ -1,4 +1,17 @@
 vmType: "vz"
+
+# Branch of dotfiles and machine-cfg to install on the first boot. `make rebuild BRANCH=main` overrides it.
+# TODO: back to "main" once beta is merged.
+param:
+  branch: beta
+
+# run amd64 programs and containers
+vmOpts:
+  vz:
+    rosetta:
+      enabled: true
+      binfmt: true
+
 images:
 - location: "https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-arm64.img"
   arch: "aarch64"
@@ -39,6 +52,14 @@ containerd:
   user: false
 
 provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    # Lima names the VM lima-default. chezmoi picks the machine-cfg/<hostname> folder by name.
+    echo 'preserve_hostname: true' > /etc/cloud/cloud.cfg.d/99-macsl-hostname.cfg
+    hostnamectl set-hostname macsl
+    grep -q '^127.0.1.1 macsl' /etc/hosts || echo '127.0.1.1 macsl' >> /etc/hosts
+
 - mode: system
   script: |
     #!/bin/sh
@@ -97,15 +118,58 @@ provision:
     export DEBIAN_FRONTEND=noninteractive
     curl -fsSL https://get.docker.com | sh
     echo "Docker installed successfully"
-    usermod -aG docker "blake"
+    usermod -aG docker "{{.User}}"
     systemctl enable docker
     systemctl start docker
     echo "Docker service started"
 
+- mode: system
+  script: |
+    #!/bin/bash
+    # Install plocate here, before dotfiles does, with a config that skips the Mac's mounted folders. Otherwise
+    # it indexes every file in them, at install and then daily.
+    if [ -f /etc/updatedb.conf ]; then exit 0; fi
+    cat > /etc/updatedb.conf <<'EOF'
+    PRUNE_BIND_MOUNTS="yes"
+    PRUNEPATHS="/tmp /var/spool /media /Users /var/lib/docker /var/lib/containerd"
+    PRUNEFS="autofs binfmt_misc cgroup cgroup2 configfs debugfs devpts devtmpfs fusectl hugetlbfs iso9660 mqueue overlay proc pstore securityfs sysfs tmpfs tracefs virtiofs"
+    EOF
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o Dpkg::Options::=--force-confold plocate
+
 - mode: user
   script: |
     #!/bin/bash
-    sh -c "$(curl -fsLS get.chezmoi.io)" -- init --apply trodemaster
+    set -eu
+    # same as a login shell; chezmoi compares file permissions using it
+    umask 002
+    # Lima adds a block to ~/.bashrc at boot when it is missing. chezmoi manages that file and would stop to
+    # ask about the difference on every apply, so take the block out again. /usr/sbin is already on PATH.
+    sed -i '/^# Lima BEGIN/,/^# Lima END/d' ~/.bashrc
+
+    # The rest is for the first boot. Update later with `make update`.
+    DONE=~/.local/state/macsl-provisioned
+    if [ -f "$DONE" ]; then exit 0; fi
+
+    # machine-cfg is private and the VM has no GitHub login, so clone what the Mac's checkout last fetched,
+    # through the mount. A separate clone, because the Mac's may be on another branch.
+    CFG=~/Developer/machine-cfg
+    HOST_CFG=$(findmnt -rno TARGET -t virtiofs | grep '/Developer$' | head -n 1)/machine-cfg
+    if [ ! -d "$CFG/.git" ] && git -C "$HOST_CFG" rev-parse -q --verify "refs/remotes/origin/$PARAM_branch" >/dev/null; then
+      git init -q -b "$PARAM_branch" "$CFG"
+      cd "$CFG"
+      git remote add origin "$HOST_CFG"
+      git config remote.origin.fetch '+refs/remotes/origin/*:refs/remotes/origin/*'
+      git config "branch.$PARAM_branch.remote" origin
+      git config "branch.$PARAM_branch.merge" "refs/remotes/origin/$PARAM_branch"
+      git pull -q --ff-only
+    fi
+    if [ ! -d "$CFG/.git" ]; then echo "WARNING: no $PARAM_branch branch in $HOST_CFG, continuing without machine-cfg"; fi
+
+    # /tmp is emptied at every boot, so this chezmoi is only for the first run. dotfiles installs the packaged one.
+    cd ~
+    sh -c "$(curl -fsLS get.chezmoi.io)" -- -b /tmp/chezmoi-bootstrap init --apply --no-tty --branch "$PARAM_branch" trodemaster
+    mkdir -p "$(dirname "$DONE")"
+    touch "$DONE"
 
 hostResolver:
   hosts:

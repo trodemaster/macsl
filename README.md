@@ -13,7 +13,9 @@ MacSL provides a streamlined Lima-based Linux virtual machine setup optimized fo
 ```bash
 make help          # Show this help
 make build         # Build and start the Lima VM using lima.yaml
-make rebuild       # Factory reset and rebuild the Lima VM
+make rebuild       # Erase and rebuild the Lima VM
+make check         # Test the VM's setup
+make update        # Update dotfiles and machine-cfg in the VM
 make clean         # Stop and remove the Lima VM
 make status        # Show status of the Lima VM
 make logs          # Show logs for the Lima VM
@@ -34,7 +36,7 @@ limactl list      # List all instances
 
 The VM is configured via `lima.yaml` and runs as Lima's default instance:
 
-- **Ubuntu Questing** (development release, ARM64/x86_64)
+- **Ubuntu 26.04 LTS** (Resolute, ARM64/x86_64)
 - **Resources**: 8 CPUs, 16GB RAM, 100GB disk
 - **SSH access** on port 6666
 - **VM Type**: Apple Virtualization (VZ)
@@ -45,7 +47,7 @@ The VM is configured via `lima.yaml` and runs as Lima's default instance:
 
 ### Key Features
 
-- **Automatic image updates**: Always uses latest Ubuntu Questing ARM64/x86_64 images
+- **Automatic image updates**: Uses the latest Ubuntu 26.04 image
 - **Host integration**: Access host directories and Docker
 - **Login auto-start**: VM starts automatically on login
 - **Rosetta support**: Intel emulation on Apple Silicon
@@ -53,9 +55,25 @@ The VM is configured via `lima.yaml` and runs as Lima's default instance:
 
 ### Directory Mounts
 
-- `~/code` - Development workspace
+- `~/Developer` - Development workspace
 - `~/Downloads` - File sharing
 - `~/scratch` - Temporary workspace
+
+These are writable, and appear in the VM at the same path as on the Mac. Deleting a file there deletes it on the Mac.
+
+## Dotfiles and machine-cfg
+
+On its first boot the VM installs [dotfiles](https://github.com/trodemaster/dotfiles), and `machine-cfg` if the Mac has it in `~/Developer`. The VM is named `macsl`, so it uses the `macsl` folder in `machine-cfg`.
+
+`machine-cfg` is private and the VM has no GitHub login. The VM copies the version the Mac last downloaded, so make changes to it on the Mac.
+
+To choose the branch of both, change `branch` in `lima.yaml`, or name it for one rebuild:
+
+```bash
+make rebuild BRANCH=main
+```
+
+Later boots don't change these files. To update them, run `make update`.
 
 ## Docker Setup
 
